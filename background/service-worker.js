@@ -113,6 +113,7 @@ async function restoreFromDB() {
     const ssStore = ssTx.objectStore('screenshots');
     const ssReq = ssStore.getAll();
     await new Promise((resolve) => {
+      ssReq.onerror = () => resolve();
       ssReq.onsuccess = () => {
         const items = ssReq.result.sort((a, b) => a.index - b.index);
         sessionScreenshots.length = 0;
@@ -129,6 +130,7 @@ async function restoreFromDB() {
     const trStore = trTx.objectStore('transcripts');
     const trReq = trStore.getAll();
     await new Promise((resolve) => {
+      trReq.onerror = () => resolve();
       trReq.onsuccess = () => {
         const items = trReq.result.sort((a, b) => a.index - b.index);
         sessionTranscripts = items.map((item) => {
@@ -144,6 +146,7 @@ async function restoreFromDB() {
     const metaStore = metaTx.objectStore('meta');
     const metaReq = metaStore.getAll();
     await new Promise((resolve) => {
+      metaReq.onerror = () => resolve();
       metaReq.onsuccess = () => {
         metaReq.result.forEach((item) => {
           if (item.key === 'session') {
@@ -181,10 +184,18 @@ async function clearDB() {
   } catch (e) { console.error('[TheLazyPM] IndexedDB clear failed:', e); }
 }
 
-// Restore on startup
-restoreFromDB();
+// Restore on startup. MV3 stops this worker after ~30s idle and restarts it on
+// the next message, so every handler waits for the restore to finish first.
+// Without this, a handler can read the empty arrays (widget shows nothing) or
+// persist them over the stored session (ADD_NOTE after idle erased all notes).
+const restored = restoreFromDB();
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  restored.then(() => handleMessage(message, sender, sendResponse));
+  return true; // respond asynchronously, after the restore
+});
+
+function handleMessage(message, _sender, sendResponse) {
   switch (message.type) {
     // ── Screenshots ──
     case 'CAPTURE_SCREENSHOT':
@@ -393,7 +404,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ status: 'unknown_message_type' });
       return false;
   }
-});
+}
 
 // ── Keyboard shortcuts ──
 chrome.commands.onCommand.addListener((command) => {
