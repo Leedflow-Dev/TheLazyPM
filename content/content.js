@@ -128,21 +128,11 @@
     .lpm-empty-state { text-align: center; color: #9ca3af; font-size: 12px; padding: 40px 0; }
     .lpm-empty-state svg { opacity: 0.3; margin-bottom: 8px; }
 
-    /* ── Screenshot Grid ── */
-    .lpm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .lpm-thumb {
-      position: relative; border-radius: 8px; overflow: hidden;
-      border: 1px solid #e5e7eb; cursor: pointer; aspect-ratio: 16/10;
-      transition: box-shadow 150ms ease;
+    /* ── Screenshot card image ── */
+    .lpm-card-img {
+      width: 100%; display: block; border-radius: 6px;
+      border: 1px solid #e5e7eb; cursor: pointer;
     }
-    .lpm-thumb:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
-    .lpm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .lpm-thumb-overlay {
-      position: absolute; inset: 0;
-      display: flex; align-items: flex-end; justify-content: flex-end;
-      padding: 4px; opacity: 0; transition: opacity 150ms ease;
-    }
-    .lpm-thumb:hover .lpm-thumb-overlay { opacity: 1; background: rgba(0,0,0,0.05); }
     .lpm-thumb-actions { display: flex; gap: 2px; }
     .lpm-thumb-btn {
       width: 22px; height: 22px; border-radius: 4px; border: none;
@@ -153,12 +143,6 @@
     }
     .lpm-thumb-btn:hover { background: #fff; color: #1a1a2e; }
     .lpm-thumb-btn.lpm-del:hover { color: #ef4444; }
-    .lpm-thumb-idx {
-      position: absolute; top: 4px; left: 4px;
-      background: rgba(0,0,0,0.5); color: #fff;
-      font-size: 9px; font-weight: 600;
-      padding: 1px 5px; border-radius: 4px; backdrop-filter: blur(4px);
-    }
 
     /* ── Footer ── */
     .lpm-panel-footer {
@@ -712,14 +696,7 @@
           <p>Record voice or take screenshots</p>
         </div>
         <div id="lpm-content-area" class="lpm-hidden">
-          <div id="lpm-transcripts-section" class="lpm-hidden">
-            <div class="lpm-section-label">Transcripts</div>
-            <div class="lpm-transcripts" id="lpm-transcripts"></div>
-          </div>
-          <div id="lpm-screenshots-section" class="lpm-hidden">
-            <div class="lpm-section-label">Screenshots</div>
-            <div class="lpm-grid" id="lpm-grid"></div>
-          </div>
+          <div class="lpm-transcripts" id="lpm-timeline"></div>
         </div>
       </div>
       <div class="lpm-note-bar" id="lpm-note-bar">
@@ -812,13 +789,13 @@
     safeSendMessage({ type: 'GET_SCREENSHOTS' }, (resp) => {
       if (resp?.success && resp.screenshots.length > 0) {
         screenshots = resp.screenshots;
-        renderGrid();
+        renderTimeline();
       }
     });
     safeSendMessage({ type: 'GET_TRANSCRIPTS' }, (resp) => {
       if (resp?.success && resp.transcripts.length > 0) {
         transcripts = resp.transcripts;
-        renderTranscripts();
+        renderTimeline();
       }
     });
     // Restore session meta (name, markdown, hasDoc)
@@ -915,7 +892,7 @@
         if (resp?.success && resp.transcript) {
           transcripts.push(resp.transcript);
           invalidateDoc();
-          renderTranscripts();
+          renderTimeline();
         }
       });
     }
@@ -1089,7 +1066,7 @@
       if (resp?.success) {
         screenshots.push({ dataUrl, timestamp, url, annotatedUrl: null });
         invalidateDoc();
-        renderGrid();
+        renderTimeline();
         if (autoAnnotate) {
           openAnnotator(screenshots.length - 1);
         }
@@ -1102,7 +1079,7 @@
       if (resp?.success) {
         screenshots.splice(idx, 1);
         invalidateDoc();
-        renderGrid();
+        renderTimeline();
       }
     });
   }
@@ -1113,7 +1090,7 @@
     }, (resp) => {
       if (resp?.success) {
         screenshots[idx].annotatedUrl = annotatedUrl;
-        renderGrid();
+        renderTimeline();
       }
     });
   }
@@ -1128,15 +1105,11 @@
     const contentArea = shadowRoot.getElementById('lpm-content-area');
     const footer = shadowRoot.getElementById('lpm-footer');
     const count = shadowRoot.getElementById('lpm-count');
-    const ssSection = shadowRoot.getElementById('lpm-screenshots-section');
-    const trSection = shadowRoot.getElementById('lpm-transcripts-section');
     const generateBar = shadowRoot.getElementById('lpm-generate-bar');
 
     const hasContent = screenshots.length > 0 || transcripts.length > 0;
     empty.classList.toggle('lpm-hidden', hasContent);
     contentArea.classList.toggle('lpm-hidden', !hasContent);
-    ssSection.classList.toggle('lpm-hidden', screenshots.length === 0);
-    trSection.classList.toggle('lpm-hidden', transcripts.length === 0);
     generateBar.classList.toggle('lpm-hidden', !hasContent);
 
     // Update generate button text if doc already exists
@@ -1158,35 +1131,6 @@
     } else {
       footer.classList.add('lpm-hidden');
     }
-  }
-
-  function renderGrid() {
-    if (!shadowRoot) return;
-    const grid = shadowRoot.getElementById('lpm-grid');
-
-    updateContentVisibility();
-
-    grid.innerHTML = '';
-    screenshots.forEach((ss, i) => {
-      const thumb = document.createElement('div');
-      thumb.className = 'lpm-thumb';
-      thumb.innerHTML = `
-        <img src="${ss.annotatedUrl || ss.dataUrl}" alt="SS-${i + 1}">
-        <span class="lpm-thumb-idx">SS-${i + 1}</span>
-        <div class="lpm-thumb-overlay">
-          <div class="lpm-thumb-actions">
-            <button class="lpm-thumb-btn lpm-edit" title="Annotate">${ICONS.highlight}</button>
-            <button class="lpm-thumb-btn" title="Download">${ICONS.download}</button>
-            <button class="lpm-thumb-btn lpm-del" title="Delete">${ICONS.trash}</button>
-          </div>
-        </div>
-      `;
-      thumb.querySelector('img').addEventListener('click', () => openAnnotator(i));
-      thumb.querySelector('.lpm-edit').addEventListener('click', (e) => { e.stopPropagation(); openAnnotator(i); });
-      thumb.querySelector('.lpm-del').addEventListener('click', (e) => { e.stopPropagation(); deleteScreenshot(i); });
-      thumb.querySelector('[title="Download"]').addEventListener('click', (e) => { e.stopPropagation(); downloadSingle(i); });
-      grid.appendChild(thumb);
-    });
   }
 
   // ═══════════════════════════════════════════
@@ -1599,7 +1543,7 @@
           if (resp?.success && resp.transcript) {
             transcripts.push(resp.transcript);
             invalidateDoc();
-            renderTranscripts();
+            renderTimeline();
           }
         });
       };
@@ -1661,51 +1605,88 @@
   //  TRANSCRIPTS
   // ═══════════════════════════════════════════
 
-  function renderTranscripts() {
+  // One list of cards, notes and screenshots together, in time order
+  // (the same order buildLocalDoc uses for the doc).
+  function renderTimeline() {
     if (!shadowRoot) return;
-    const container = shadowRoot.getElementById('lpm-transcripts');
+    const container = shadowRoot.getElementById('lpm-timeline');
     container.innerHTML = '';
 
     updateContentVisibility();
 
-    transcripts.forEach((tr, i) => {
-      const card = document.createElement('div');
-      card.className = 'lpm-transcript-card';
+    const items = [
+      ...transcripts.map((tr, i) => ({ type: 'transcript', i, timestamp: tr.timestamp })),
+      ...screenshots.map((ss, i) => ({ type: 'screenshot', i, timestamp: ss.timestamp })),
+    ].sort((a, b) => a.timestamp - b.timestamp);
 
-      const durStr = tr.duration ? `${Math.floor(tr.duration / 60)}m ${tr.duration % 60}s` : '';
-      const timeStr = new Date(tr.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    items.forEach((item) => {
+      container.appendChild(item.type === 'transcript' ? transcriptCard(item.i) : screenshotCard(item.i));
+    });
+  }
 
-      card.innerHTML = `
-        <div class="lpm-transcript-header">
-          <span class="lpm-transcript-meta">${timeStr}${durStr ? ' · ' + durStr : ''}</span>
-          <div class="lpm-transcript-actions">
-            <button class="lpm-thumb-btn lpm-del" title="Delete">${ICONS.trash}</button>
-          </div>
+  function cardTime(ts) {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function transcriptCard(i) {
+    const tr = transcripts[i];
+    const card = document.createElement('div');
+    card.className = 'lpm-transcript-card';
+
+    const durStr = tr.duration ? `${Math.floor(tr.duration / 60)}m ${tr.duration % 60}s` : '';
+
+    card.innerHTML = `
+      <div class="lpm-transcript-header">
+        <span class="lpm-transcript-meta">${cardTime(tr.timestamp)}${durStr ? ' · ' + durStr : ''}</span>
+        <div class="lpm-transcript-actions">
+          <button class="lpm-thumb-btn lpm-del" title="Delete">${ICONS.trash}</button>
         </div>
-        <textarea class="lpm-transcript-text" rows="3">${tr.text}</textarea>
-      `;
+      </div>
+      <textarea class="lpm-transcript-text" rows="3">${tr.text}</textarea>
+    `;
 
-      const textarea = card.querySelector('.lpm-transcript-text');
-      textarea.addEventListener('blur', () => {
-        if (transcripts[i].text !== textarea.value) {
-          transcripts[i].text = textarea.value;
-          safeSendMessage({ type: 'UPDATE_TRANSCRIPT', index: i, text: textarea.value });
+    const textarea = card.querySelector('.lpm-transcript-text');
+    textarea.addEventListener('blur', () => {
+      if (transcripts[i].text !== textarea.value) {
+        transcripts[i].text = textarea.value;
+        safeSendMessage({ type: 'UPDATE_TRANSCRIPT', index: i, text: textarea.value });
+        invalidateDoc();
+      }
+    });
+
+    card.querySelector('.lpm-del').addEventListener('click', () => {
+      safeSendMessage({ type: 'DELETE_TRANSCRIPT', index: i }, (resp) => {
+        if (resp?.success) {
+          transcripts.splice(i, 1);
           invalidateDoc();
+          renderTimeline();
         }
       });
-
-      card.querySelector('.lpm-del').addEventListener('click', () => {
-        safeSendMessage({ type: 'DELETE_TRANSCRIPT', index: i }, (resp) => {
-          if (resp?.success) {
-            transcripts.splice(i, 1);
-            invalidateDoc();
-            renderTranscripts();
-          }
-        });
-      });
-
-      container.appendChild(card);
     });
+
+    return card;
+  }
+
+  function screenshotCard(i) {
+    const ss = screenshots[i];
+    const card = document.createElement('div');
+    card.className = 'lpm-transcript-card';
+    card.innerHTML = `
+      <div class="lpm-transcript-header">
+        <span class="lpm-transcript-meta">${cardTime(ss.timestamp)} · SS-${i + 1}</span>
+        <div class="lpm-transcript-actions">
+          <button class="lpm-thumb-btn lpm-edit" title="Annotate">${ICONS.highlight}</button>
+          <button class="lpm-thumb-btn" title="Download">${ICONS.download}</button>
+          <button class="lpm-thumb-btn lpm-del" title="Delete">${ICONS.trash}</button>
+        </div>
+      </div>
+      <img class="lpm-card-img" src="${ss.annotatedUrl || ss.dataUrl}" alt="SS-${i + 1}">
+    `;
+    card.querySelector('img').addEventListener('click', () => openAnnotator(i));
+    card.querySelector('.lpm-edit').addEventListener('click', () => openAnnotator(i));
+    card.querySelector('[title="Download"]').addEventListener('click', () => downloadSingle(i));
+    card.querySelector('.lpm-del').addEventListener('click', () => deleteScreenshot(i));
+    return card;
   }
 
   // ═══════════════════════════════════════════
@@ -2190,7 +2171,7 @@
           if (resp?.success && resp.transcript) {
             transcripts.push(resp.transcript);
             invalidateDoc();
-            renderTranscripts();
+            renderTimeline();
           }
         });
         if (inlineInput) inlineInput.value = '';
@@ -2247,8 +2228,7 @@
         const nameInput = shadowRoot.getElementById('lpm-session-name');
         if (nameInput) nameInput.value = sessionName;
         showSessionView();
-        renderGrid();
-        renderTranscripts();
+        renderTimeline();
       }
       showToast('New session started');
     });
@@ -2555,13 +2535,13 @@
       safeSendMessage({ type: 'GET_SCREENSHOTS' }, (resp) => {
         if (resp?.success) {
           screenshots = resp.screenshots;
-          renderGrid();
+          renderTimeline();
         }
       });
       safeSendMessage({ type: 'GET_TRANSCRIPTS' }, (resp) => {
         if (resp?.success) {
           transcripts = resp.transcripts;
-          renderTranscripts();
+          renderTimeline();
         }
       });
     } else if (message.type === 'STOP_RECORDING_REQUEST') {
@@ -2584,13 +2564,13 @@
         const nameInput = shadowRoot.getElementById('lpm-session-name');
         if (nameInput) nameInput.value = sessionName;
         showSessionView();
-        renderTranscripts();
+        renderTimeline();
       }
 
       // Fetch restored screenshots separately
       safeSendMessage({ type: 'GET_SCREENSHOTS' }, (resp) => {
         screenshots = (resp?.success && resp.screenshots) ? resp.screenshots : [];
-        renderGrid();
+        renderTimeline();
         if (hasGeneratedDoc) {
           showDocView(generatedMarkdown);
         }
@@ -2607,8 +2587,7 @@
         const nameInput = shadowRoot.getElementById('lpm-session-name');
         if (nameInput) nameInput.value = sessionName;
         showSessionView();
-        renderTranscripts();
-        renderGrid();
+        renderTimeline();
       }
     }
   });
